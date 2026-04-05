@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestor de Medicamentos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f2; --bg3: #efefeb;
+    --txt: #1a1a1a; --txt2: #6b6b6b; --txt3: #999;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --green: #1D9E75; --green-dark: #0F6E56; --green-light: #E1F5EE;
+    --radius: 10px; --radius-sm: 7px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --bg2: #272727; --bg3: #2f2f2f;
+      --txt: #f0f0f0; --txt2: #a0a0a0; --txt3: #666;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg3); color: var(--txt); font-size: 14px; min-height: 100vh; }
+
+  .topbar { background: var(--bg); border-bottom: 0.5px solid var(--border); padding: 0 1.5rem; display: flex; align-items: center; gap: 12px; height: 56px; position: sticky; top: 0; z-index: 50; }
+  .topbar-icon { width: 34px; height: 34px; background: var(--green-light); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .topbar h1 { font-size: 16px; font-weight: 600; flex: 1; }
+  .patient-selector { display: flex; align-items: center; gap: 7px; }
+  .patient-selector select { padding: 6px 10px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); font-size: 13px; background: var(--bg); color: var(--txt); max-width: 200px; font-family: inherit; }
+
+  .layout { display: flex; min-height: calc(100vh - 56px); }
+  .sidebar { width: 200px; background: var(--bg); border-right: 0.5px solid var(--border); padding: 1rem 0.75rem; flex-shrink: 0; }
+  .nav-item { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; color: var(--txt2); margin-bottom: 3px; border: none; background: transparent; width: 100%; text-align: left; font-family: inherit; transition: all 0.15s; }
+  .nav-item:hover { background: var(--bg2); color: var(--txt); }
+  .nav-item.active { background: var(--green-light); color: #085041; font-weight: 500; }
+  .nav-item svg { flex-shrink: 0; opacity: 0.7; }
+  .nav-item.active svg { opacity: 1; }
+  .nav-sep { height: 0.5px; background: var(--border); margin: 8px 4px; }
+
+  .main { flex: 1; padding: 1.5rem; overflow-y: auto; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .page-title { font-size: 17px; font-weight: 600; margin-bottom: 1.25rem; }
+
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 13px; font-weight: 600; margin-bottom: 0.9rem; color: var(--txt); }
+
+  label { display: block; font-size: 12px; color: var(--txt2); margin-bottom: 4px; margin-top: 0.8rem; }
+  label:first-child { margin-top: 0; }
+  input, select, textarea { width: 100%; padding: 8px 11px; border: 0.5px solid var(--border2); border-radius: var(--radius-sm); font-family: inherit; font-size: 13px; background: var(--bg); color: var(--txt); transition: border-color 0.15s; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px rgba(29,158,117,0.1); }
+  textarea { resize: vertical; min-height: 65px; line-height: 1.5; }
+  input:disabled { opacity: 0.4; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .row4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 10px; }
+  .checkbox-row { display: flex; align-items: center; gap: 7px; margin-top: 0.75rem; }
+  .checkbox-row input { width: auto; }
+  .checkbox-row label { margin: 0; color: var(--txt); font-size: 13px; }
+
+  .btn { padding: 8px 16px; border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; font-size: 13px; border: 0.5px solid var(--border2); background: transparent; color: var(--txt); transition: all 0.15s; white-space: nowrap; font-weight: 500; }
+  .btn:hover { background: var(--bg2); }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--green); color: #fff; border-color: var(--green); }
+  .btn-primary:hover { background: var(--green-dark); border-color: var(--green-dark); }
+  .btn-danger { color: #A32D2D; border-color: #F7C1C1; }
+  .btn-danger:hover { background: #FCEBEB; }
+  .btn-ai { background: #EEEDFE; color: #3C3489; border-color: #AFA9EC; }
+  .btn-ai:hover { background: #CECBF6; }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-mode { padding: 7px 14px; font-size: 12px; border-radius: var(--radius-sm); cursor: pointer; font-family: inherit; border: 0.5px solid var(--border2); background: transparent; color: var(--txt2); transition: all 0.15s; }
+  .btn-mode.active { background: var(--green-light); color: #085041; border-color: #5DCAA5; font-weight: 500; }
+  .actions { display: flex; gap: 7px; margin-top: 1rem; justify-content: flex-end; flex-wrap: wrap; }
+
+  .badge { display: inline-flex; align-items: center; font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; margin-right: 3px; margin-top: 2px; }
+  .bg { background: #E1F5EE; color: #085041; }
+  .bb { background: #E6F1FB; color: #0C447C; }
+  .ba { background: #FAEEDA; color: #633806; }
+  .bgr { background: #F1EFE8; color: #444441; }
+  .br { background: #FCEBEB; color: #791F1F; }
+  .bp { background: #EEEDFE; color: #3C3489; }
+  .bor { background: #FAECE7; color: #4A1B0C; }
+
+  .abox { border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 0.75rem; border: 0.5px solid; }
+  .ai { background: #E6F1FB; border-color: #85B7EB; } .ai .at { color: #0C447C; } .ai .ab { color: #185FA5; }
+  .aw { background: #FAEEDA; border-color: #FAC775; } .aw .at { color: #633806; } .aw .ab { color: #854F0B; }
+  .ad { background: #FCEBEB; border-color: #F7C1C1; } .ad .at { color: #791F1F; } .ad .ab { color: #A32D2D; }
+  .as { background: #EAF3DE; border-color: #C0DD97; } .as .at { color: #27500A; } .as .ab { color: #3B6D11; }
+  .at { font-weight: 600; font-size: 13px; margin-bottom: 5px; }
+  .ab { font-size: 13px; line-height: 1.65; }
+  .ab p { margin-bottom: 4px; }
+  .ab ul { padding-left: 1.2rem; }
+  .ab li { margin-bottom: 2px; }
+
+  .loading-ai { display: flex; align-items: center; gap: 10px; padding: 1rem; color: var(--txt2); font-size: 13px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 1.25rem; }
+  .stat { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 0.9rem 1rem; }
+  .stat-v { font-size: 24px; font-weight: 600; color: var(--green); }
+  .stat-l { font-size: 11px; color: var(--txt2); margin-top: 2px; }
+
+  .med-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 0.65rem; transition: border-color 0.15s; }
+  .med-card:hover { border-color: var(--border2); }
+  .med-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .med-name { font-weight: 600; font-size: 14px; }
+  .med-sub { font-size: 12px; color: var(--txt2); margin-top: 3px; line-height: 1.55; }
+  .med-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .icon-btn { width: 30px; height: 30px; border: 0.5px solid var(--border); background: transparent; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+  .icon-btn:hover { background: var(--bg2); }
+
+  .alert-tag { display: inline-flex; align-items: center; gap: 4px; background: #FCEBEB; color: #791F1F; border: 0.5px solid #F7C1C1; border-radius: 6px; font-size: 11px; padding: 3px 8px; margin: 2px; }
+
+  .pt-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 0.65rem; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: all 0.15s; }
+  .pt-card:hover { border-color: var(--border2); background: var(--bg2); }
+  .pt-card.active-pt { border-color: var(--green); border-width: 1.5px; }
+  .pt-avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex-shrink: 0; }
+  .pt-name { font-weight: 600; font-size: 14px; }
+  .pt-meta { font-size: 12px; color: var(--txt2); margin-top: 2px; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 1rem; backdrop-filter: blur(2px); }
+  .modal { background: var(--bg); border-radius: var(--radius); border: 0.5px solid var(--border); padding: 1.5rem; width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 1rem; }
+
+  .empty { text-align: center; padding: 3rem 1rem; color: var(--txt2); font-size: 13px; }
+  .empty-icon { font-size: 32px; margin-bottom: 0.75rem; }
+
+  .export-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 0.5rem; }
+  .export-tbl th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); padding: 6px 7px; font-size: 11px; color: var(--txt2); }
+  .export-tbl td { padding: 6px 7px; border-bottom: 0.5px solid var(--border); vertical-align: top; }
+
+  .api-key-banner { background: #FAEEDA; border: 0.5px solid #FAC775; border-radius: var(--radius); padding: 0.9rem 1.1rem; margin-bottom: 1rem; display: flex; align-items: flex-start; gap: 10px; }
+  .api-key-banner input { background: var(--bg); border-color: #EF9F27; }
+
+  @media (max-width: 700px) {
+    .sidebar { display: none; }
+    .layout { flex-direction: column; }
+    .main { padding: 1rem; }
+    .row2, .row3, .row4 { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .topbar h1 { font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-icon">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6M12 9v6"/><circle cx="12" cy="12" r="9"/></svg>
+  </div>
+  <h1>Gestor de Medicamentos</h1>
+  <div class="patient-selector">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--txt2)" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+    <select id="sel-paciente" onchange="cambiarPaciente()"><option value="">— Seleccionar paciente —</option></select>
+    <button class="btn btn-sm btn-primary" onclick="abrirModalPaciente(null)">+ Paciente</button>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <button class="nav-item active" onclick="showTab('registro',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6M12 9v6"/><circle cx="12" cy="12" r="9"/></svg>Registrar
+    </button>
+    <button class="nav-item" onclick="showTab('lista',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Medicamentos
+    </button>
+    <button class="nav-item" onclick="showTab('analisis',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2v-4M9 21H5a2 2 0 0 1-2-2v-4m0 0h18"/></svg>Análisis IA
+    </button>
+    <div class="nav-sep"></div>
+    <button class="nav-item" onclick="showTab('pacientes',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Pacientes
+    </button>
+    <button class="nav-item" onclick="showTab('exportar',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Exportar PDF
+    </button>
+    <div class="nav-sep"></div>
+    <button class="nav-item" onclick="showTab('config',this)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>Configuración
+    </button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- ===== REGISTRO ===== -->
+    <div id="tab-registro" class="section active">
+      <div class="page-title">Registrar medicamento</div>
+      <div id="no-patient-warn" class="abox aw" style="display:none"><div class="at">Selecciona un paciente</div><div class="ab">Debes seleccionar o crear un paciente antes de registrar medicamentos.</div></div>
+      <div id="registro-form">
+        <div class="card" style="margin-bottom:0.75rem">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:13px;color:var(--txt2)">Modo de ingreso:</span>
+            <button class="btn-mode active" id="btn-modo-ia" onclick="setModo('ia')">IA — Buscar automáticamente</button>
+            <button class="btn-mode" id="btn-modo-manual" onclick="setModo('manual')">Manual — Formulario completo</button>
+          </div>
+        </div>
+        <!-- IA MODE -->
+        <div id="modo-ia-panel" class="card">
+          <div class="card-title">Ingreso asistido por IA</div>
+          <label>Escribe el nombre del medicamento — la IA completará toda la información</label>
+          <div style="display:flex;gap:7px">
+            <input type="text" id="ia-nombre" placeholder="Ej: Metformina 850mg, Losartán, Omeprazol..." style="flex:1" onkeydown="if(event.key==='Enter')buscarConIA()">
+            <button class="btn btn-ai" onclick="buscarConIA()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:5px;vertical-align:-1px"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>Buscar
+            </button>
+          </div>
+          <div id="ia-result" style="margin-top:0.75rem"></div>
+          <div id="ia-prefill-actions" style="display:none;margin-top:0.75rem;display:none">
+            <button class="btn btn-primary btn-sm" onclick="usarDatosIA()">Guardar directamente</button>
+            <button class="btn btn-sm" onclick="editarDatosIA()" style="margin-left:6px">Editar antes de guardar</button>
+          </div>
+        </div>
+        <!-- MANUAL MODE -->
+        <div id="modo-manual-panel" class="card" style="display:none">
+          <div class="card-title">Ingreso manual completo</div>
+          <div class="row3">
+            <div style="grid-column:span 2"><label>Nombre del medicamento *</label><input type="text" id="m-nombre" placeholder="Nombre comercial o genérico"></div>
+            <div><label>Principio activo</label><input type="text" id="m-principio" placeholder="Ej: Metformina"></div>
+          </div>
+          <div class="row4">
+            <div><label>Dosis</label><input type="text" id="m-dosis" placeholder="500mg"></div>
+            <div><label>Frecuencia</label>
+              <select id="m-frecuencia">
+                <option value="">Seleccionar...</option>
+                <option>Cada 4 horas</option><option>Cada 6 horas</option><option>Cada 8 horas</option>
+                <option>Cada 12 horas</option><option>Una vez al día</option><option>Dos veces al día</option>
+                <option>Tres veces al día</option><option>Con cada comida</option><option>Semanal</option><option>Según necesidad</option>
+              </select>
+            </div>
+            <div><label>Cantidad/toma</label><input type="text" id="m-cantidad" placeholder="1 tableta"></div>
+            <div><label>Vía</label>
+              <select id="m-via">
+                <option value="">Seleccionar...</option>
+                <option>Oral</option><option>Inyectable</option><option>Tópica</option><option>Inhalada</option>
+                <option>Sublingual</option><option>Oftálmica</option><option>Ótica</option><option>Transdérmica</option>
+              </select>
+            </div>
+          </div>
+          <div class="row3">
+            <div><label>Fecha de inicio</label><input type="date" id="m-inicio"></div>
+            <div><label>Fecha de fin</label><input type="date" id="m-fin"></div>
+            <div style="display:flex;flex-direction:column;justify-content:flex-end">
+              <div class="checkbox-row"><input type="checkbox" id="m-permanente" onchange="toggleFin(this)"><label for="m-permanente">Permanente / crónico</label></div>
+            </div>
+          </div>
+          <div class="row2">
+            <div><label>Condición / motivo</label><input type="text" id="m-condicion" placeholder="Diabetes tipo 2, Hipertensión..."></div>
+            <div><label>Médico que lo recetó</label><input type="text" id="m-medico-rx" placeholder="Dr. García – Cardiología"></div>
+          </div>
+          <div class="row2">
+            <div><label>Para qué sirve</label><textarea id="m-para-que" placeholder="Descripción del uso terapéutico..."></textarea></div>
+            <div><label>Contraindicaciones conocidas</label><textarea id="m-contraind" placeholder="Insuficiencia renal, embarazo..."></textarea></div>
+          </div>
+          <div class="row2">
+            <div><label>Alertas / efectos secundarios observados</label><textarea id="m-alertas" placeholder="Náuseas, mareo al iniciar..."></textarea></div>
+            <div><label>Notas del médico</label><textarea id="m-notas-med" placeholder="Tomar con alimentos, monitorear TA..."></textarea></div>
+          </div>
+          <div><label>Notas personales</label><input type="text" id="m-notas" placeholder="Observaciones adicionales..."></div>
+          <div class="actions">
+            <button class="btn" onclick="limpiarManual()">Limpiar</button>
+            <button class="btn btn-primary" onclick="guardarManual()">Guardar medicamento</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== LISTA ===== -->
+    <div id="tab-lista" class="section">
+      <div class="page-title">Medicamentos</div>
+      <div class="stats">
+        <div class="stat"><div class="stat-v" id="st-total">0</div><div class="stat-l">Total registrados</div></div>
+        <div class="stat"><div class="stat-v" id="st-activos">0</div><div class="stat-l">Activos / permanentes</div></div>
+        <div class="stat"><div class="stat-v" id="st-cond">0</div><div class="stat-l">Condiciones</div></div>
+        <div class="stat"><div class="stat-v" id="st-medicos">0</div><div class="stat-l">Médicos tratantes</div></div>
+      </div>
+      <div id="lista-meds"></div>
+    </div>
+
+    <!-- ===== ANÁLISIS ===== -->
+    <div id="tab-analisis" class="section">
+      <div class="page-title">Análisis con IA</div>
+      <div class="card" style="margin-bottom:0.75rem">
+        <div class="card-title">Selecciona el tipo de análisis</div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button class="btn btn-ai btn-sm" onclick="runAnalisis('interacciones')">Interacciones entre medicamentos</button>
+          <button class="btn btn-sm" onclick="runAnalisis('contraindicaciones')">Contraindicaciones</button>
+          <button class="btn btn-sm" onclick="runAnalisis('usos')">Para qué sirve cada uno</button>
+          <button class="btn btn-sm" onclick="runAnalisis('alertas')">Alertas y precauciones</button>
+          <button class="btn btn-sm" onclick="runAnalisis('resumen')">Resumen clínico completo</button>
+        </div>
+      </div>
+      <div id="analisis-area"><div class="empty"><div class="empty-icon">🔬</div><p>Selecciona un tipo de análisis para comenzar.</p></div></div>
+    </div>
+
+    <!-- ===== PACIENTES ===== -->
+    <div id="tab-pacientes" class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">
+        <div class="page-title" style="margin:0">Pacientes</div>
+        <button class="btn btn-primary btn-sm" onclick="abrirModalPaciente(null)">+ Nuevo paciente</button>
+      </div>
+      <div id="pt-count" style="font-size:13px;color:var(--txt2);margin-bottom:1rem">0 pacientes registrados</div>
+      <div id="pacientes-list"></div>
+    </div>
+
+    <!-- ===== EXPORTAR ===== -->
+    <div id="tab-exportar" class="section">
+      <div class="page-title">Exportar PDF</div>
+      <div class="card">
+        <div class="card-title">Opciones del reporte</div>
+        <div class="row2">
+          <div>
+            <label style="margin-top:0">Incluir en el PDF</label>
+            <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+              <label style="display:flex;align-items:center;gap:7px;margin-top:0;cursor:pointer"><input type="checkbox" id="ex-datos" checked style="width:auto"> Datos del paciente</label>
+              <label style="display:flex;align-items:center;gap:7px;margin-top:0;cursor:pointer"><input type="checkbox" id="ex-meds" checked style="width:auto"> Lista de medicamentos</label>
+              <label style="display:flex;align-items:center;gap:7px;margin-top:0;cursor:pointer"><input type="checkbox" id="ex-paraque" checked style="width:auto"> Para qué sirve cada uno</label>
+              <label style="display:flex;align-items:center;gap:7px;margin-top:0;cursor:pointer"><input type="checkbox" id="ex-alertas" checked style="width:auto"> Alertas y contraindicaciones</label>
+              <label style="display:flex;align-items:center;gap:7px;margin-top:0;cursor:pointer"><input type="checkbox" id="ex-notas" checked style="width:auto"> Notas del médico</label>
+            </div>
+          </div>
+          <div>
+            <label>Nota para el médico (opcional)</label>
+            <textarea id="ex-nota-doc" placeholder="Ej: Consulta de seguimiento, revisión de dosis..." style="min-height:110px"></textarea>
+          </div>
+        </div>
+      </div>
+      <div id="export-preview" class="card" style="font-size:12px;line-height:1.7;min-height:150px">
+        <p style="color:var(--txt2)">Selecciona un paciente y haz clic en "Vista previa".</p>
+      </div>
+      <div style="display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn btn-sm" onclick="generarPreview()">Vista previa</button>
+        <button class="btn btn-primary btn-sm" onclick="exportarPDF()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:5px;vertical-align:-1px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Descargar PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== CONFIGURACIÓN ===== -->
+    <div id="tab-config" class="section">
+      <div class="page-title">Configuración</div>
+      <div class="card">
+        <div class="card-title">Clave API de Anthropic (para funciones de IA)</div>
+        <div class="abox aw" style="margin-bottom:0.75rem">
+          <div class="at">¿Cómo obtener tu clave API?</div>
+          <div class="ab">
+            <p>1. Ve a <strong>console.anthropic.com</strong> y crea una cuenta gratuita.</p>
+            <p>2. En el menú lateral selecciona <strong>API Keys</strong> → <strong>Create Key</strong>.</p>
+            <p>3. Copia la clave y pégala aquí. Se guarda solo en tu navegador.</p>
+          </div>
+        </div>
+        <label>Clave API (sk-ant-...)</label>
+        <div style="display:flex;gap:7px">
+          <input type="password" id="api-key-input" placeholder="sk-ant-api03-..." style="flex:1">
+          <button class="btn btn-primary btn-sm" onclick="guardarApiKey()">Guardar</button>
+          <button class="btn btn-sm btn-danger" onclick="borrarApiKey()">Borrar</button>
+        </div>
+        <div id="api-key-status" style="font-size:12px;color:var(--txt2);margin-top:6px"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Datos de la aplicación</div>
+        <p style="font-size:13px;color:var(--txt2);margin-bottom:0.75rem">Todos los datos se guardan localmente en tu navegador. Nadie más puede verlos.</p>
+        <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button class="btn btn-sm" onclick="exportarDatos()">Exportar copia de seguridad (.json)</button>
+          <button class="btn btn-sm btn-danger" onclick="borrarTodo()">Borrar todos los datos</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<!-- MODAL PACIENTE -->
+<div id="modal-paciente" style="display:none" class="modal-bg" onclick="cerrarModalSi(event)">
+  <div class="modal">
+    <h2 id="modal-pt-title">Nuevo paciente</h2>
+    <input type="hidden" id="modal-pt-id">
+    <div class="row2">
+      <div><label>Nombre completo *</label><input type="text" id="pt-nombre" placeholder="Nombre del paciente"></div>
+      <div><label>Fecha de nacimiento</label><input type="date" id="pt-dob"></div>
+    </div>
+    <div class="row3">
+      <div><label>Tipo de sangre</label><input type="text" id="pt-sangre" placeholder="O+"></div>
+      <div><label>Peso (kg)</label><input type="number" id="pt-peso" placeholder="70"></div>
+      <div><label>Estatura (cm)</label><input type="number" id="pt-talla" placeholder="170"></div>
+    </div>
+    <div class="row2">
+      <div><label>Alergias conocidas</label><input type="text" id="pt-alergias" placeholder="Penicilina, aspirina..."></div>
+      <div><label>Enfermedades crónicas</label><input type="text" id="pt-enf" placeholder="Diabetes, HTA..."></div>
+    </div>
+    <div class="row2">
+      <div><label>Médico de cabecera</label><input type="text" id="pt-medico" placeholder="Dr. Nombre – Especialidad"></div>
+      <div><label>Teléfono / emergencia</label><input type="text" id="pt-tel" placeholder="+57 300..."></div>
+    </div>
+    <div><label>Notas adicionales</label><textarea id="pt-notas" placeholder="Condiciones especiales, preferencias..."></textarea></div>
+    <div style="display:flex;gap:7px;margin-top:1rem;justify-content:flex-end">
+      <button class="btn btn-sm" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="guardarPaciente()">Guardar paciente</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ─────────────────────────────────────────────────────
+let appData = JSON.parse(localStorage.getItem('mg_v4') || '{"pacientes":[],"medicamentos":[]}');
+let currentPacienteId = null;
+let iaTempData = null;
+let modoIngreso = 'ia';
+
+function save() { localStorage.setItem('mg_v4', JSON.stringify(appData)); }
+function getApiKey() { return localStorage.getItem('mg_apikey') || ''; }
+
+// ─── INIT ───────────────────────────────────────────────────────
+(function init() {
+  renderSelectPaciente();
+  renderPacientesList();
+  setModo('ia');
+  showRegistroState();
+  const k = getApiKey();
+  if (k) {
+    document.getElementById('api-key-input').value = k;
+    document.getElementById('api-key-status').textContent = 'Clave guardada ✓';
+  }
+})();
+
+// ─── TABS ───────────────────────────────────────────────────────
+function showTab(t, el) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + t).classList.add('active');
+  if (el) el.classList.add('active');
+  if (t === 'lista') renderLista();
+  if (t === 'pacientes') renderPacientesList();
+  if (t === 'exportar') generarPreview();
+  if (t === 'registro') showRegistroState();
+}
+
+function showRegistroState() {
+  const warn = document.getElementById('no-patient-warn');
+  const form = document.getElementById('registro-form');
+  if (!currentPacienteId) { warn.style.display = 'block'; form.style.opacity = '0.45'; form.style.pointerEvents = 'none'; }
+  else { warn.style.display = 'none'; form.style.opacity = '1'; form.style.pointerEvents = ''; }
+}
+
+// ─── MODO ───────────────────────────────────────────────────────
+function setModo(m) {
+  modoIngreso = m;
+  document.getElementById('modo-ia-panel').style.display = m === 'ia' ? 'block' : 'none';
+  document.getElementById('modo-manual-panel').style.display = m === 'manual' ? 'block' : 'none';
+  document.getElementById('btn-modo-ia').className = 'btn-mode' + (m === 'ia' ? ' active' : '');
+  document.getElementById('btn-modo-manual').className = 'btn-mode' + (m === 'manual' ? ' active' : '');
+}
+
+function toggleFin(cb) {
+  document.getElementById('m-fin').disabled = cb.checked;
+  if (cb.checked) document.getElementById('m-fin').value = '';
+}
+
+// ─── PACIENTES ──────────────────────────────────────────────────
+const PT_COLORS = ['#9FE1CB','#B5D4F4','#FAC775','#F4C0D1','#AFA9EC','#C0DD97','#F5C4B3'];
+function ptColor(id) { const i = appData.pacientes.findIndex(x => x.id === id); return PT_COLORS[i % PT_COLORS.length] || '#D3D1C7'; }
+function ptInitials(n) { return (n || '?').split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase(); }
+
+function renderSelectPaciente() {
+  const sel = document.getElementById('sel-paciente');
+  sel.innerHTML = '<option value="">— Seleccionar paciente —</option>';
+  appData.pacientes.forEach(p => {
+    const o = document.createElement('option'); o.value = p.id; o.textContent = p.nombre;
+    if (p.id === currentPacienteId) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+function cambiarPaciente() {
+  currentPacienteId = document.getElementById('sel-paciente').value || null;
+  showRegistroState();
+}
+
+function renderPacientesList() {
+  const el = document.getElementById('pacientes-list');
+  document.getElementById('pt-count').textContent = appData.pacientes.length + ' paciente' + (appData.pacientes.length !== 1 ? 's' : '') + ' registrado' + (appData.pacientes.length !== 1 ? 's' : '');
+  if (!appData.pacientes.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">👤</div><p>No hay pacientes registrados aún.</p></div>'; return; }
+  el.innerHTML = appData.pacientes.map(p => {
+    const meds = appData.medicamentos.filter(m => m.pacienteId === p.id).length;
+    const age = p.dob ? Math.floor((Date.now() - new Date(p.dob)) / (1000 * 60 * 60 * 24 * 365)) : null;
+    return `<div class="pt-card ${p.id === currentPacienteId ? 'active-pt' : ''}" onclick="selPaciente('${p.id}')">
+      <div class="pt-avatar" style="background:${ptColor(p.id)};color:#27500A">${ptInitials(p.nombre)}</div>
+      <div style="flex:1">
+        <div class="pt-name">${p.nombre}</div>
+        <div class="pt-meta">${age !== null ? age + ' años · ' : ''}${p.sangre ? 'Sangre: ' + p.sangre + ' · ' : ''}${meds} medicamento${meds !== 1 ? 's' : ''}</div>
+        ${p.alergias ? `<div class="pt-meta" style="color:#A32D2D">Alergias: ${p.alergias}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:5px">
+        <button class="btn btn-sm" onclick="event.stopPropagation();abrirModalPaciente('${p.id}')">Editar</button>
+        <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();eliminarPaciente('${p.id}')">Eliminar</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selPaciente(id) {
+  currentPacienteId = id;
+  document.getElementById('sel-paciente').value = id;
+  showRegistroState(); renderPacientesList();
+}
+
+function abrirModalPaciente(id) {
+  document.getElementById('modal-pt-title').textContent = id ? 'Editar paciente' : 'Nuevo paciente';
+  document.getElementById('modal-pt-id').value = id || '';
+  const p = id ? appData.pacientes.find(x => x.id === id) : {};
+  ['nombre','dob','sangre','peso','talla','alergias','enf','medico','tel','notas'].forEach(f => { const el = document.getElementById('pt-' + f); if (el) el.value = p?.[f] || ''; });
+  document.getElementById('modal-paciente').style.display = 'flex';
+}
+
+function cerrarModal() { document.getElementById('modal-paciente').style.display = 'none'; }
+function cerrarModalSi(e) { if (e.target === document.getElementById('modal-paciente')) cerrarModal(); }
+
+function guardarPaciente() {
+  const nombre = document.getElementById('pt-nombre').value.trim();
+  if (!nombre) { alert('El nombre es obligatorio.'); return; }
+  const id = document.getElementById('modal-pt-id').value;
+  const fields = {};
+  ['nombre','dob','sangre','peso','talla','alergias','enf','medico','tel','notas'].forEach(f => { fields[f] = document.getElementById('pt-' + f).value; });
+  if (id) {
+    const idx = appData.pacientes.findIndex(x => x.id === id);
+    if (idx > -1) appData.pacientes[idx] = { ...appData.pacientes[idx], ...fields };
+  } else {
+    appData.pacientes.push({ id: 'pt_' + Date.now(), ...fields });
+  }
+  save(); cerrarModal(); renderSelectPaciente(); renderPacientesList();
+}
+
+function eliminarPaciente(id) {
+  if (!confirm('¿Eliminar este paciente y todos sus medicamentos?')) return;
+  appData.pacientes = appData.pacientes.filter(p => p.id !== id);
+  appData.medicamentos = appData.medicamentos.filter(m => m.pacienteId !== id);
+  if (currentPacienteId === id) { currentPacienteId = null; document.getElementById('sel-paciente').value = ''; }
+  save(); renderSelectPaciente(); renderPacientesList();
+}
+
+// ─── IA INGRESO ─────────────────────────────────────────────────
+async function buscarConIA() {
+  const nombre = document.getElementById('ia-nombre').value.trim();
+  if (!nombre) { alert('Escribe el nombre del medicamento.'); return; }
+  const apiKey = getApiKey();
+  if (!apiKey) { document.getElementById('ia-result').innerHTML = '<div class="abox aw"><div class="at">Clave API requerida</div><div class="ab">Ve a Configuración para ingresar tu clave API de Anthropic.</div></div>'; return; }
+  const res = document.getElementById('ia-result');
+  document.getElementById('ia-prefill-actions').style.display = 'none';
+  res.innerHTML = '<div class="loading-ai"><div class="spinner"></div>Buscando información sobre ' + nombre + '...</div>';
+  try {
+    const text = await callClaude(`Para el medicamento "${nombre}" responde SOLO con JSON (sin backticks ni markdown) con esta estructura exacta:
+{"nombre":"","principio_activo":"","dosis_habitual":"","frecuencia_tipica":"","via":"Oral","para_que_sirve":"(2-3 oraciones)","contraindicaciones":"(principales, separadas por comas)","efectos_secundarios":"(principales)","alertas":"(precauciones importantes)","notas_medico":"(recomendaciones al paciente)"}
+Responde ÚNICAMENTE el JSON, nada más.`);
+    let parsed;
+    try { parsed = JSON.parse(text.replace(/```json|```/g, '').trim()); } catch (e) { throw new Error('parse'); }
+    iaTempData = parsed;
+    res.innerHTML = `<div class="abox ai">
+      <div class="at">${parsed.nombre || nombre}</div>
+      <div class="ab">
+        ${parsed.principio_activo ? `<p><strong>Principio activo:</strong> ${parsed.principio_activo}</p>` : ''}
+        ${parsed.para_que_sirve ? `<p><strong>Para qué sirve:</strong> ${parsed.para_que_sirve}</p>` : ''}
+        ${parsed.dosis_habitual ? `<p><strong>Dosis habitual:</strong> ${parsed.dosis_habitual} · ${parsed.frecuencia_tipica || ''}</p>` : ''}
+        ${parsed.contraindicaciones ? `<p><strong>Contraindicaciones:</strong> ${parsed.contraindicaciones}</p>` : ''}
+        ${parsed.alertas ? `<p><strong>Alertas:</strong> ${parsed.alertas}</p>` : ''}
+        <p style="margin-top:8px;font-size:11px;color:#854F0B">⚠️ Información orientativa. Consulta siempre con tu médico o farmacéutico.</p>
+      </div>
+    </div>`;
+    document.getElementById('ia-prefill-actions').style.display = 'block';
+  } catch (e) {
+    res.innerHTML = '<div class="abox aw"><div class="at">No se pudo obtener información</div><div class="ab">Intenta con el nombre genérico o usa el modo manual.</div></div>';
+  }
+}
+
+function usarDatosIA() {
+  if (!iaTempData || !currentPacienteId) { alert('Selecciona un paciente primero.'); return; }
+  const med = {
+    id: 'med_' + Date.now(), pacienteId: currentPacienteId,
+    nombre: iaTempData.nombre || document.getElementById('ia-nombre').value,
+    principio: iaTempData.principio_activo || '',
+    dosis: iaTempData.dosis_habitual || '',
+    frecuencia: iaTempData.frecuencia_tipica || '',
+    via: iaTempData.via || 'Oral',
+    paraQue: iaTempData.para_que_sirve || '',
+    contraind: iaTempData.contraindicaciones || '',
+    alertas: iaTempData.efectos_secundarios || '',
+    alertasIA: iaTempData.alertas || '',
+    notasMedico: iaTempData.notas_medico || '',
+    condicion: '', medico: '', inicio: '', fin: '', permanente: false, notas: '',
+    fechaRegistro: new Date().toISOString(), fuenteIA: true
+  };
+  appData.medicamentos.push(med); save();
+  document.getElementById('ia-nombre').value = '';
+  document.getElementById('ia-result').innerHTML = '<div class="abox as"><div class="at">Guardado</div><div class="ab">Medicamento registrado. Puedes editarlo en la pestaña Medicamentos.</div></div>';
+  document.getElementById('ia-prefill-actions').style.display = 'none';
+  iaTempData = null;
+}
+
+function editarDatosIA() {
+  if (!iaTempData) return;
+  setModo('manual');
+  document.getElementById('m-nombre').value = iaTempData.nombre || document.getElementById('ia-nombre').value;
+  document.getElementById('m-principio').value = iaTempData.principio_activo || '';
+  document.getElementById('m-dosis').value = iaTempData.dosis_habitual || '';
+  document.getElementById('m-via').value = iaTempData.via || 'Oral';
+  document.getElementById('m-para-que').value = iaTempData.para_que_sirve || '';
+  document.getElementById('m-contraind').value = iaTempData.contraindicaciones || '';
+  document.getElementById('m-alertas').value = [iaTempData.efectos_secundarios, iaTempData.alertas].filter(Boolean).join(' · ');
+  document.getElementById('m-notas-med').value = iaTempData.notas_medico || '';
+}
+
+// ─── MANUAL ─────────────────────────────────────────────────────
+function limpiarManual() {
+  ['m-nombre','m-principio','m-dosis','m-cantidad','m-inicio','m-fin','m-condicion','m-medico-rx','m-para-que','m-contraind','m-alertas','m-notas-med','m-notas'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  document.getElementById('m-frecuencia').value = '';
+  document.getElementById('m-via').value = '';
+  document.getElementById('m-permanente').checked = false;
+  document.getElementById('m-fin').disabled = false;
+}
+
+function guardarManual() {
+  const nombre = document.getElementById('m-nombre').value.trim();
+  if (!nombre) { alert('El nombre es obligatorio.'); return; }
+  if (!currentPacienteId) { alert('Selecciona un paciente primero.'); return; }
+  const med = {
+    id: 'med_' + Date.now(), pacienteId: currentPacienteId,
+    nombre, principio: document.getElementById('m-principio').value,
+    dosis: document.getElementById('m-dosis').value,
+    cantidad: document.getElementById('m-cantidad').value,
+    frecuencia: document.getElementById('m-frecuencia').value,
+    via: document.getElementById('m-via').value,
+    inicio: document.getElementById('m-inicio').value,
+    fin: document.getElementById('m-fin').value,
+    permanente: document.getElementById('m-permanente').checked,
+    condicion: document.getElementById('m-condicion').value,
+    medico: document.getElementById('m-medico-rx').value,
+    paraQue: document.getElementById('m-para-que').value,
+    contraind: document.getElementById('m-contraind').value,
+    alertas: document.getElementById('m-alertas').value,
+    notasMedico: document.getElementById('m-notas-med').value,
+    notas: document.getElementById('m-notas').value,
+    fechaRegistro: new Date().toISOString(), fuenteIA: false
+  };
+  appData.medicamentos.push(med); save(); limpiarManual();
+  alert('Medicamento guardado correctamente.');
+}
+
+// ─── LISTA ───────────────────────────────────────────────────────
+function renderLista() {
+  const el = document.getElementById('lista-meds');
+  const hoy = new Date();
+  const meds = currentPacienteId ? appData.medicamentos.filter(m => m.pacienteId === currentPacienteId) : appData.medicamentos;
+  const activos = meds.filter(m => m.permanente || !m.fin || new Date(m.fin) >= hoy);
+  const conds = [...new Set(meds.map(m => m.condicion).filter(Boolean))];
+  const medicos = [...new Set(meds.map(m => m.medico).filter(Boolean))];
+  document.getElementById('st-total').textContent = meds.length;
+  document.getElementById('st-activos').textContent = activos.length;
+  document.getElementById('st-cond').textContent = conds.length;
+  document.getElementById('st-medicos').textContent = medicos.length;
+  if (!meds.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">💊</div><p>No hay medicamentos registrados' + (currentPacienteId ? ' para este paciente' : '') + ' aún.</p></div>'; return; }
+  el.innerHTML = meds.map(m => {
+    const activo = m.permanente || !m.fin || new Date(m.fin) >= hoy;
+    const bs = m.permanente ? '<span class="badge bp">Permanente</span>' : activo ? '<span class="badge bg">Activo</span>' : '<span class="badge bgr">Finalizado</span>';
+    const bIA = m.fuenteIA ? '<span class="badge bb">IA</span>' : '';
+    const bVia = m.via ? `<span class="badge ba">${m.via}</span>` : '';
+    const ptN = !currentPacienteId ? (appData.pacientes.find(p => p.id === m.pacienteId) || {}).nombre : '';
+    return `<div class="med-card">
+      <div class="med-header">
+        <div style="flex:1">
+          <div class="med-name">${m.nombre}${m.principio && m.principio !== m.nombre ? ` <span style="font-weight:400;font-size:12px;color:var(--txt2)">(${m.principio})</span>` : ''}${bIA}</div>
+          <div style="margin-top:4px">${bs}${bVia}${m.condicion ? `<span class="badge bor">${m.condicion}</span>` : ''}</div>
+          ${ptN ? `<div class="med-sub">Paciente: ${ptN}</div>` : ''}
+          <div class="med-sub">${m.dosis ? m.dosis + ' · ' : ''}${m.frecuencia || ''}${m.inicio ? ' · Desde ' + fmtDate(m.inicio) : ''}${m.fin && !m.permanente ? ' · Hasta ' + fmtDate(m.fin) : m.permanente ? ' · Sin fecha de fin' : ''}</div>
+          ${m.medico ? `<div class="med-sub">Médico: ${m.medico}</div>` : ''}
+          ${m.paraQue ? `<div class="med-sub">Uso: ${m.paraQue.substring(0, 110)}${m.paraQue.length > 110 ? '...' : ''}</div>` : ''}
+          ${m.alertas ? `<div style="margin-top:4px"><span class="alert-tag">⚠ ${m.alertas.substring(0, 70)}</span></div>` : ''}
+          ${m.notasMedico ? `<div class="med-sub" style="font-style:italic">Nota médico: ${m.notasMedico.substring(0, 90)}${m.notasMedico.length > 90 ? '...' : ''}</div>` : ''}
+        </div>
+        <div class="med-actions">
+          <button class="icon-btn" onclick="eliminarMed('${m.id}')" title="Eliminar">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A32D2D" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function eliminarMed(id) {
+  if (!confirm('¿Eliminar este medicamento?')) return;
+  appData.medicamentos = appData.medicamentos.filter(m => m.id !== id);
+  save(); renderLista();
+}
+
+function fmtDate(d) { if (!d) return ''; const [y, mo, day] = d.split('-'); return `${day}/${mo}/${y}`; }
+
+// ─── ANÁLISIS ────────────────────────────────────────────────────
+async function runAnalisis(tipo) {
+  const area = document.getElementById('analisis-area');
+  const apiKey = getApiKey();
+  if (!apiKey) { area.innerHTML = '<div class="abox aw"><div class="at">Clave API requerida</div><div class="ab">Ve a Configuración para ingresar tu clave API de Anthropic.</div></div>'; return; }
+  const meds = currentPacienteId ? appData.medicamentos.filter(m => m.pacienteId === currentPacienteId) : appData.medicamentos;
+  if (!meds.length) { area.innerHTML = '<div class="abox aw"><div class="at">Sin medicamentos</div><div class="ab">Registra medicamentos primero.</div></div>'; return; }
+  const lista = meds.map(m => `${m.nombre}${m.dosis ? ' ' + m.dosis : ''}${m.condicion ? ' (para ' + m.condicion + ')' : ''}`).join(', ');
+  const prompts = {
+    interacciones: `Analiza las interacciones farmacológicas entre: ${lista}. Para cada par relevante indica: tipo de interacción, mecanismo y nivel de riesgo (leve/moderado/severo). Si no hay interacciones importantes dilo claramente. Usa HTML simple.`,
+    contraindicaciones: `Lista las contraindicaciones principales de cada uno de estos medicamentos: ${lista}. Organiza por medicamento. Incluye condiciones médicas contraindicadas y poblaciones de riesgo. HTML simple.`,
+    usos: `Explica brevemente para qué sirve cada uno: ${lista}. Incluye mecanismo de acción simplificado y principales indicaciones. HTML simple.`,
+    alertas: `Para los medicamentos: ${lista}. Lista alertas y precauciones: efectos secundarios frecuentes, señales de alarma urgentes, y precauciones en uso diario. HTML simple.`,
+    resumen: `Genera un resumen clínico del perfil farmacológico de paciente que toma: ${lista}. Incluye: análisis global, posibles interacciones relevantes, recomendaciones de monitoreo y sugerencias para discutir con el médico. HTML simple.`
+  };
+  const clases = { interacciones: 'aw', contraindicaciones: 'ad', usos: 'as', alertas: 'aw', resumen: 'ai' };
+  const titulos = { interacciones: 'Interacciones entre medicamentos', contraindicaciones: 'Contraindicaciones', usos: 'Para qué sirve cada medicamento', alertas: 'Alertas y precauciones', resumen: 'Resumen clínico completo' };
+  area.innerHTML = '<div class="loading-ai"><div class="spinner"></div>Analizando con IA...</div>';
+  try {
+    const text = await callClaude(prompts[tipo]);
+    area.innerHTML = `<div class="abox ${clases[tipo]}"><div class="at">${titulos[tipo]}</div><div class="ab">${text}<p style="margin-top:8px;font-size:11px">⚠️ Información orientativa. Consulta siempre con tu médico o farmacéutico.</p></div></div>`;
+  } catch (e) {
+    area.innerHTML = '<div class="abox ad"><div class="at">Error de conexión</div><div class="ab">Verifica tu clave API en Configuración.</div></div>';
+  }
+}
+
+// ─── EXPORTAR ────────────────────────────────────────────────────
+function generarPreview() {
+  const pt = currentPacienteId ? appData.pacientes.find(p => p.id === currentPacienteId) : null;
+  const meds = currentPacienteId ? appData.medicamentos.filter(m => m.pacienteId === currentPacienteId) : [];
+  const el = document.getElementById('export-preview');
+  if (!pt) { el.innerHTML = '<p style="color:var(--txt2)">Selecciona un paciente para ver la vista previa.</p>'; return; }
+  const hoy = new Date().toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' });
+  const iD = document.getElementById('ex-datos').checked;
+  const iM = document.getElementById('ex-meds').checked;
+  const iP = document.getElementById('ex-paraque').checked;
+  const iA = document.getElementById('ex-alertas').checked;
+  const iN = document.getElementById('ex-notas').checked;
+  const nota = document.getElementById('ex-nota-doc').value;
+  let html = `<div style="border-bottom:1px solid var(--border);padding-bottom:0.5rem;margin-bottom:0.75rem"><strong style="font-size:14px">Historial de medicamentos</strong><br><span style="color:var(--txt2)">Paciente: ${pt.nombre} · ${hoy}</span></div>`;
+  if (iD) { html += `<div style="margin-bottom:0.75rem"><strong>Datos del paciente</strong><br>${pt.dob ? 'Nacimiento: ' + fmtDate(pt.dob) + ' · ' : ''}${pt.sangre ? 'Sangre: ' + pt.sangre + ' · ' : ''}${pt.peso ? 'Peso: ' + pt.peso + 'kg · ' : ''}${pt.alergias ? '<span style="color:#A32D2D">Alergias: ' + pt.alergias + '</span>' : ''}${pt.medico ? '<br>Médico: ' + pt.medico : ''}${pt.tel ? '<br>Emergencias: ' + pt.tel : ''}</div>`; }
+  if (iM && meds.length) {
+    html += `<strong>Medicamentos</strong><table class="export-tbl"><thead><tr><th>Medicamento</th><th>Dosis / Frec.</th><th>Período</th><th>Condición</th></tr></thead><tbody>`;
+    meds.forEach(m => {
+      const per = m.permanente ? 'Permanente' : m.fin ? 'Hasta ' + fmtDate(m.fin) : m.inicio ? 'Desde ' + fmtDate(m.inicio) : 'Indefinido';
+      html += `<tr><td>${m.nombre}</td><td>${m.dosis || '-'} ${m.frecuencia || ''}</td><td>${per}</td><td>${m.condicion || '-'}</td></tr>`;
+      if (iP && m.paraQue) html += `<tr><td colspan="4" style="color:var(--txt2);padding-left:14px;font-size:11px">Uso: ${m.paraQue}</td></tr>`;
+      if (iA && (m.alertas || m.contraind)) html += `<tr><td colspan="4" style="color:#A32D2D;padding-left:14px;font-size:11px">⚠ ${[m.contraind, m.alertas].filter(Boolean).join(' · ')}</td></tr>`;
+      if (iN && m.notasMedico) html += `<tr><td colspan="4" style="color:var(--txt2);padding-left:14px;font-style:italic;font-size:11px">Nota médico: ${m.notasMedico}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  if (nota) html += `<div style="margin-top:0.75rem;padding:0.5rem;background:var(--bg2);border-radius:6px"><strong>Nota para el médico:</strong><br>${nota}</div>`;
+  el.innerHTML = html;
+}
+
+async function exportarPDF() {
+  const pt = currentPacienteId ? appData.pacientes.find(p => p.id === currentPacienteId) : null;
+  const meds = currentPacienteId ? appData.medicamentos.filter(m => m.pacienteId === currentPacienteId) : [];
+  if (!pt) { alert('Selecciona un paciente primero.'); return; }
+  if (!meds.length) { alert('Este paciente no tiene medicamentos.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const hoy = new Date().toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' });
+  let y = 18;
+  const lw = doc.internal.pageSize.getWidth() - 30;
+  function nl(txt, x, size, bold, col) {
+    if (y > 272) { doc.addPage(); y = 18; }
+    doc.setFontSize(size || 10); doc.setFont(undefined, bold ? 'bold' : 'normal');
+    if (col) doc.setTextColor(...col); else doc.setTextColor(30, 30, 30);
+    const lines = doc.splitTextToSize(String(txt), lw - (x - 15));
+    doc.text(lines, x, y); y += lines.length * (size || 10) * 0.42 + 2;
+  }
+  function ln() { if (y > 272) { doc.addPage(); y = 18; } doc.setDrawColor(200); doc.line(15, y, 195, y); y += 5; }
+  nl('Historial de Medicamentos', 105, 17, true, [29, 158, 117]); y += 1;
+  doc.setFontSize(10); doc.setTextColor(100, 100, 100); doc.text('Paciente: ' + pt.nombre + ' · ' + hoy, 105, y, { align: 'center' }); y += 8;
+  ln();
+  if (document.getElementById('ex-datos').checked) {
+    nl('Datos del paciente', 15, 11, true);
+    if (pt.dob) nl('Fecha de nacimiento: ' + fmtDate(pt.dob), 15, 9);
+    if (pt.sangre) nl('Tipo de sangre: ' + pt.sangre, 15, 9);
+    if (pt.peso || pt.talla) nl('Peso: ' + (pt.peso || '?') + 'kg  ·  Talla: ' + (pt.talla || '?') + 'cm', 15, 9);
+    if (pt.alergias) nl('Alergias conocidas: ' + pt.alergias, 15, 9, null, [163, 45, 45]);
+    if (pt.enf) nl('Enfermedades crónicas: ' + pt.enf, 15, 9);
+    if (pt.medico) nl('Médico de cabecera: ' + pt.medico, 15, 9);
+    if (pt.tel) nl('Tel. emergencias: ' + pt.tel, 15, 9);
+    y += 2; ln();
+  }
+  if (document.getElementById('ex-meds').checked) {
+    nl('Medicamentos registrados', 15, 11, true); y += 2;
+    meds.forEach((m, i) => {
+      if (y > 260) { doc.addPage(); y = 18; }
+      nl(`${i + 1}. ${m.nombre}${m.principio ? ' (' + m.principio + ')' : ''}`, 15, 10, true);
+      if (m.dosis || m.frecuencia) nl(`Dosis: ${m.dosis || '-'}  ·  Frecuencia: ${m.frecuencia || '-'}`, 20, 9);
+      if (m.via) nl('Vía: ' + m.via, 20, 9);
+      const per = m.permanente ? 'Permanente' : m.fin ? 'Hasta ' + fmtDate(m.fin) : m.inicio ? 'Desde ' + fmtDate(m.inicio) : 'Indefinido';
+      nl('Período: ' + per, 20, 9);
+      if (m.condicion) nl('Para: ' + m.condicion, 20, 9);
+      if (m.medico) nl('Recetado por: ' + m.medico, 20, 9);
+      if (document.getElementById('ex-paraque').checked && m.paraQue) nl('Uso: ' + m.paraQue, 20, 9, null, [50, 100, 50]);
+      if (document.getElementById('ex-alertas').checked && (m.alertas || m.contraind)) nl('⚠ ' + [m.contraind, m.alertas].filter(Boolean).join(' · '), 20, 9, null, [163, 45, 45]);
+      if (document.getElementById('ex-notas').checked && m.notasMedico) nl('Nota médico: ' + m.notasMedico, 20, 9, null, [80, 80, 80]);
+      if (m.notas) nl('Nota personal: ' + m.notas, 20, 9, null, [80, 80, 80]);
+      y += 2;
+    });
+    ln();
+  }
+  const notaDoc = document.getElementById('ex-nota-doc').value;
+  if (notaDoc) { nl('Nota para el médico', 15, 11, true); nl(notaDoc, 15, 9); ln(); }
+  doc.setFontSize(8); doc.setTextColor(150, 150, 150);
+  doc.text('Generado con Gestor de Medicamentos · Solo para uso informativo. Consulte siempre con su médico.', 105, y, { align: 'center' });
+  doc.save(`medicamentos_${pt.nombre.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+// ─── CONFIGURACIÓN ───────────────────────────────────────────────
+function guardarApiKey() {
+  const k = document.getElementById('api-key-input').value.trim();
+  if (!k.startsWith('sk-ant-')) { alert('La clave debe comenzar con sk-ant-'); return; }
+  localStorage.setItem('mg_apikey', k);
+  document.getElementById('api-key-status').textContent = 'Clave guardada correctamente ✓';
+}
+function borrarApiKey() {
+  localStorage.removeItem('mg_apikey');
+  document.getElementById('api-key-input').value = '';
+  document.getElementById('api-key-status').textContent = 'Clave eliminada.';
+}
+function exportarDatos() {
+  const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'medicamentos_backup_' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+}
+function borrarTodo() {
+  if (!confirm('¿Borrar TODOS los datos? Esta acción no se puede deshacer.')) return;
+  localStorage.removeItem('mg_v4');
+  appData = { pacientes: [], medicamentos: [] };
+  currentPacienteId = null;
+  renderSelectPaciente(); renderPacientesList();
+  alert('Datos borrados.');
+}
+
+// ─── CLAUDE API ──────────────────────────────────────────────────
+async function callClaude(prompt) {
+  const apiKey = getApiKey();
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514', max_tokens: 1000,
+      system: 'Eres un asistente médico informativo. Responde SIEMPRE en español. Usa HTML simple (<p>,<ul>,<li>,<strong>). NO uses markdown ni backticks.',
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message);
+  return d.content?.map(c => c.text || '').join('') || 'Sin respuesta.';
+}
+</script>
+</body>
+</html>
